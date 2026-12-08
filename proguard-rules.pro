@@ -1,0 +1,2 @@
+-keep class com.atomic.workbench.** { *; }
+-keep class rikka.shizuku.** { *; }
