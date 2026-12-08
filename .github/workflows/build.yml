@@ -1,169 +1,31 @@
 name: Build APK
-​on:
-push:
-workflow_dispatch:
-​jobs:
-build:
-runs-on: ubuntu-latest
-steps:
-- uses: actions/checkout@v4
-​- name: Setup Android project with fixed Surface rendering
-run: |
-mkdir -p app/src/main/java/com/atomic/workbench
-mkdir -p app/src/main/java/com/atomic/workbench/core
-mkdir -p app/src/main/java/com/atomic/workbench/ui
-mkdir -p app/src/main/java/com/atomic/workbench/workbench/ui
-mkdir -p app/src/main/aidl/com/atomic/workbench
-mkdir -p app/src/main/res/layout
-mkdir -p app/src/main/res/values
-mkdir -p app/src/main/res/drawable
-​[ -f AndroidManifest.xml ] && mv AndroidManifest.xml app/src/main/
-[ -f WorkbenchApp.kt ] && mv WorkbenchApp.kt app/src/main/java/com/atomic/workbench/
-[ -f MainActivity.kt ] && mv MainActivity.kt app/src/main/java/com/atomic/workbench/
-[ -f AppSession.kt ] && mv AppSession.kt app/src/main/java/com/atomic/workbench/core/
-[ -f SideRailAdapter.kt ] && mv SideRailAdapter.kt app/src/main/java/com/atomic/workbench/ui/
-[ -f DockAdapter.kt ] && mv DockAdapter.kt app/src/main/java/com/atomic/workbench/ui/
-[ -f activity_main.xml ] && mv activity_main.xml app/src/main/res/layout/
-[ -f item_dock_app.xml ] && mv item_dock_app.xml app/src/main/res/layout/
-[ -f item_side_window.xml ] && mv item_side_window.xml app/src/main/res/layout/
-[ -f themes.xml ] && mv themes.xml app/src/main/res/values/
-[ -f bg_workbench_gradient.xml ] && mv bg_workbench_gradient.xml app/src/main/res/drawable/
-[ -f bg_window_card.xml ] && mv bg_window_card.xml app/src/main/res/drawable/
-[ -f bg_pill_button.xml ] && mv bg_pill_button.xml app/src/main/res/drawable/
-​printf '<vector xmlns:android="http://schemas.android.com/apk/res/android"
-android:width="48dp" android:height="48dp"
-android:viewportWidth="24" android:viewportHeight="24">
-<path android:fillColor="#FF000000" android:pathData="M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12,13A1,1 0 0,1 11,12A1,1 0 0,1 12,11A1,1 0 0,1 13,12A1,1 0 0,1 12,13Z"/>
-</vector>' > app/src/main/res/drawable/ic_launcher_foreground.xml
-​sed -i 's/@mipmap/ic_launcher/@drawable/ic_launcher_foreground/g' app/src/main/AndroidManifest.xml
-​printf 'package com.atomic.workbench;
-​import android.content.Context;
-import android.content.Intent;
-import android.content.ServiceConnection;
-import android.os.IBinder;
-import android.os.RemoteException;
-import android.util.DisplayMetrics;
-import android.view.MotionEvent;
-import android.view.Surface;
-import android.view.SurfaceHolder;
-import android.view.WindowManager;
-​import androidx.annotation.NonNull;
-import androidx.annotation.Nullable;
-import androidx.appcompat.app.AppCompatActivity;
-​public class MainActivity extends AppCompatActivity {
-private SurfaceHolder mSurfaceHolder;
-private VirtualDisplay mVirtualDisplay;
-private DisplayEngine mDisplayEngine;
-private int targetWidth;
-private int targetHeight;
-private int displayId;
-​@Override
-protected void onCreate(@Nullable Bundle savedInstanceState) {
-super.onCreate(savedInstanceState);
-super.onCreate(savedInstanceState);
-setContentView(R.layout.activity_main);
-​mDisplayEngine = new DisplayEngine(this);
-​DisplayMetrics metrics = new DisplayMetrics();
-getWindowManager().getDefaultDisplay().getRealMetrics(metrics);
-targetWidth = metrics.widthPixels;
-targetHeight = metrics.heightPixels;
-​mSurfaceHolder.addCallback(new SurfaceHolder.Callback2() {
-@Override
-public void surfaceCreated(@NonNull SurfaceHolder holder) {
-startVirtualDisplay(holder.getSurface());
-}
-​@Override
-public void surfaceChanged(@NonNull SurfaceHolder holder, int format, int width, int height) {
-if (mVirtualDisplay != null) {
-mVirtualDisplay.resize(targetWidth, targetHeight, 480);
-}
-}
-​@Override
-public void surfaceDestroyed(@NonNull SurfaceHolder holder) {
-stopVirtualDisplay();
-}
-​@Override
-public void surfaceRedrawNeeded(@NonNull SurfaceHolder holder) {}
-});
-}
-​private void startVirtualDisplay(Surface surface) {
-try {
-mVirtualDisplay = mDisplayEngine.createVirtualDisplay(
-"AtomicWorkbenchDisplay",
-targetWidth, targetHeight, 480,
-surface,
-DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC |
-DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY
-);
-displayId = mVirtualDisplay.getDisplay().getDisplayId();
-} catch (Exception e) {
-e.printStackTrace();
-}
-}
-​private void stopVirtualDisplay() {
-if (mVirtualDisplay != null) {
-mVirtualDisplay.release();
-mVirtualDisplay = null;
-}
-}
-​@Override
-public boolean onTouchEvent(MotionEvent event) {
-if (mInternal != null && displayId > 0) {
-try {
-int action = event.getAction();
-float x = event.getX();
-float y = event.getY();
-mInternal.injectMotionEvent(displayId, action, x, y);
-return true;
-} catch (RemoteException e) {
-e.printStackTrace();
-}
-}
-return super.onTouchEvent(event);
-}
-​private IInternal mInternal;
-private final ServiceConnection mConnection = new ServiceConnection() {
-@Override
-public void onServiceConnected(ComponentName name, IBinder service) {
-mInternal = IInternal.Stub.asInterface(service);
-}
-@Override
-public void onServiceDisconnected(ComponentName name) {
-mInternal = null;
-}
-};
-}
-public class DisplayEngine {
-private final Context context;
-private final DisplayManager displayManager;
-​public DisplayEngine(Context context) {
-this.context = context;
-this.displayManager = (DisplayManager) context.getSystemService(Context.DISPLAY_SERVICE);
-}
-​public VirtualDisplay createVirtualDisplay(String name, int width, int height, int dpi, Surface surface, int flags) {
-return displayManager.createVirtualDisplay(name, width, height, dpi, surface, flags);
-}
-​public void updateConfiguration(Configuration config, DisplayMetrics metrics) {
-context.getResources().updateConfiguration(config, metrics);
-}
-}
-' > app/src/main/java/com/atomic/workbench/MainActivity.java
-​sed -i 's/minSdkVersion="29"/minSdkVersion="29"\n        android:requestLegacyExternalStorage="true"/g' app/src/main/AndroidManifest.xml
-sed -i 's/targetSdkVersion="34"/targetSdkVersion="34"\n        android:enableOnBackInvokedCallback="true"/g' app/src/main/AndroidManifest.xml
-​if [ -f settings.gradle ]; then
-if ! grep -q "mavenCentral()" settings.gradle; then
-sed -i '/repositories {/a \        mavenCentral()' settings.gradle
-fi
-fi
-​if [ -f gradlew ]; then
-chmod +x gradlew
-./gradlew assembleDebug --no-daemon
-else
-echo "Error: gradlew not found"
-exit 1
-fi
-​- name: Upload Artifact
-uses: actions/upload-artifact@v4
-with:
-name: app-debug
-path: app/build/outputs/apk/debug/app-debug.apk
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up JDK 17
+      uses: actions/setup-java@v4
+      with:
+        java-version: '17'
+        distribution: 'temurin'
+        cache: gradle
+
+    - name: Grant execute permission for gradlew
+      run: chmod +x gradlew
+
+    - name: Build with Gradle
+      run: ./gradlew assembleDebug --no-daemon
+
+    - name: Upload Artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: app-debug
+        path: app/build/outputs/apk/debug/app-debug.apk
